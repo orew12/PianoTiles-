@@ -1,0 +1,499 @@
+<!doctype html>
+<html>
+     <link href="https://fonts.googleapis.com/css2?family=Indie+Flower&display=swap" rel="stylesheet">
+     <head>
+          <style>
+               body {
+                    background-image: url("aventurine bg.jpg");
+                    font-family: "Indie Flower", cursive;
+                    background-repeat: no-repeat;
+                    background-position: center;
+                    background-size: cover;
+                    background-attachment: fixed;
+                    color: white;
+                    overflow: hidden;
+                    height: 100vh;
+                    display: flex;
+                    justify-content: center;
+                    align-items: center;
+               }
+               body::before {
+                    z-index: -1;
+                    inset: 0;
+                    position: fixed;
+                    content: "";
+                    background-color: rgba(0,0,0,0.65);
+               }
+               #settingsBtn {
+                    position: fixed;
+                    right: 20px;
+                    top: 20px;
+                    z-index: 100;
+               }
+               #settingsBtn button {
+                    background: rgba(255,255,255,0.15);
+                    border: 1px solid rgba(255,255,255,0.3);
+                    border-radius: 12px;
+                    padding: 10px 14px;
+                    cursor: pointer;
+                    backdrop-filter: blur(5px);
+                    color: white;
+                    font-size: 18px;
+               }
+               #settingsModal {
+                    display: none;
+                    position: fixed;
+                    top: 80px;
+                    right: 20px;
+                    width: 320px;
+                    background: rgba(20,20,30,0.92);
+                    border: 1px solid rgba(255,255,255,0.25);
+                    border-radius: 16px;
+                    padding: 20px;
+                    z-index: 99;
+                    backdrop-filter: blur(10px);
+               }
+               #settingsModal h2 {
+                    margin-bottom: 15px;
+                    font-size: 24px;
+               }
+               .setting-group {
+                    margin-bottom: 15px;
+               }
+               .setting-group label {
+                    display: block;
+                    margin-bottom: 5px;
+                    font-size: 18px;
+               }
+               .setting-group input[type="text"],
+               .setting-group input[type="number"],
+               .setting-group input[type="file"] {
+                    width: 100%;
+                    padding: 8px;
+                    border-radius: 8px;
+                    border: none;
+                    background: rgba(255,255,255, 0.15);
+                    color: white;
+                    font-family: sans-serif;
+                    box-sizing: border-box;
+               }
+               #startBtn {
+                    width: 100%;
+                    padding: 10px;
+                    background: #4ecca3;
+                    color: #111;
+                    font-weight: bold;
+                    border: none;
+                    border-radius: 8px;
+                    cursor: pointer;
+                    font-size: 18px;
+               }
+               #gameContainer {
+                    position: relative;
+                    display: flex;
+                    flex-direction: column;
+                    align-items: center;
+               }
+               #scoreBoard {
+                    font-size: 28px;
+                    margin-bottom: 10px;
+               }
+               canvas {
+                    background: rgba(0,0,0,0.5);
+                    border-left: 2px solid rgba(255,255,255,0.3);
+                    border-right: 2px solid rgba(255,255,255,0.3);
+                    border-radius: 8px;
+                    outline: none;
+               }
+               #playerWrapper {
+                    position: fixed;
+                    bottom: 20px;
+                    left: 20px;
+                    border-radius: 12px;
+                    overflow: hidden;
+                    border: 1px solid rgba(255,255,255,0.2);
+               }
+          </style>
+     </head>
+     <body>
+          <div class="settings" id="settingsBtn">
+               <button type="button" onclick="toggleSettings()">
+                    <img src="settings.png" alt="Submit" width="24" height="24" onerror="this.style.display='none'; this.parentNode.innerText='⚙️ Settings';">
+               </button>
+          </div>
+
+          <div id="settingsModal">
+               <h2>GAME SETTINGS</h2>
+               <div class="setting-group">
+                    <label>1. Upload background:</label>
+                    <input type="file" id="bgUpload" accept="image/*">
+               </div>
+               <div class="setting-group">
+                    <label>2. Paste youtube Link:</label>
+                    <input type="text" id="ytLink" placeholder="https://www.youtube.com/watch?v=...">
+               </div>
+               <div class="setting-group">
+                    <label>3. Song speed (BPM):</label>
+                    <input type="number" id="bpmInput" value="120" min="60" max="240">
+               </div>
+               <button id="startBtn" onclick="startGame()">Load & Start Piano</button>
+          </div>
+
+          <div id="gameContainer">
+               <div id="scoreBoard">Score: 0 | Combo: 0x | Keys: D - F - J - K</div>
+               <canvas id="pianoCanvas" width="360" height="550" tabindex="0"></canvas>
+          </div>
+
+          <div id="playerWrapper">
+               <div id="ytPlayer"></div>
+          </div>
+
+          <script src="https://www.youtube.com/iframe_api"></script>
+          <script>
+               function toggleSettings() {
+                    const modal = document.getElementById("settingsModal");
+                    modal.style.display = modal.style.display === "block" ? "none" : "block";
+               }
+
+               document.getElementById("bgUpload").addEventListener("change", function(event) {
+                    const file = event.target.files[0];
+                    if (file) {
+                         const imageUrl = URL.createObjectURL(file);
+                         document.body.style.backgroundImage = `url('${imageUrl}')`;
+                    }
+               });
+
+               function extractVideoID(url) {
+                    const regExp = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/;
+                    const match = url.match(regExp);
+                    return match ? match[1] : null;
+               }
+
+               let player;
+               let isPlayerReady = false;
+               let pendingVideoId = null;
+               let isPlaying = false;
+               let notes = [];
+               let score = 0;
+               let combo = 0;
+               let maxCombo = 0;
+               let popups = [];
+
+               const canvas = document.getElementById("pianoCanvas");
+               const ctx = canvas.getContext("2d");
+               const lanes = 4;
+               const laneWidth = canvas.width / lanes;
+               const hitLineY = 470;
+               const scrollSpeed = 420;
+               const keys = ["d", "f", "j", "k"];
+               let activeKeys = [false, false, false, false];
+
+               canvas.addEventListener("mousedown", () => {
+                    window.focus();
+                    canvas.focus();
+               });
+
+               function onYouTubeIframeAPIReady() {
+                    player = new YT.Player("ytPlayer", {
+                         height: "150",
+                         width: "260",
+                         videoId: "",
+                         events: {
+                              onReady: () => {
+                                   isPlayerReady = true;
+                                   if (pendingVideoId) {
+                                        player.loadVideoById(pendingVideoId);
+                                        pendingVideoId = null;
+                                   }
+                              },
+                              onStateChange: (event) => {
+                                   const isNowPlaying = event.data === 1 || (window.YT && YT.PlayerState && event.data === YT.PlayerState.PLAYING);
+                                   if (isNowPlaying) {
+                                        if (notes.length === 0) generateBeatmap();
+                                        isPlaying = true;
+                                        requestAnimationFrame(gameLoop);
+                                   } else {
+                                        isPlaying = false;
+                                   }
+                              }
+                         }
+                    });
+               }
+
+               function startGame() {
+                    const link = document.getElementById("ytLink").value;
+                    const videoId = extractVideoID(link);
+                    if (!videoId) {
+                         alert("paste the dam link");
+                         return;
+                    }
+                    currentVideoId= videoId;
+                    score = 0;
+                    combo = 0;
+                    maxCombo = 0;
+                    popups = [];
+                    notes = [];
+                    updateScore();
+                    toggleSettings();
+                    window.focus();
+                    canvas.focus();
+
+
+                    if (!isPlayerReady || !player || typeof player.loadVideoById !== "function") {
+                         pendingVideoId = videoId;
+                         return;
+                    }
+                    player.loadVideoById(videoId);
+               }
+               let currentVideoId = "";
+               function createSeededRandom(seedStr) {
+                    let h = 2166136261 >>> 0;
+                    for (let i = 0; 
+                         i < seedStr.length;
+                         i++ ) {
+                              h ^= seedStr.charCodeAt(i);
+                              h = Math.imul(h, 16777619);
+                         }
+                         return function() {
+                              h +=0x6D2B79F5;
+                              let t = Math.imul(h ^ (h >>> 15), 1 | h);
+                                t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+                                 return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+                               };
+                         }
+
+               function generateBeatmap() {
+                    const bpm = parseInt(document.getElementById("bpmInput").value) || 120;
+                    const secondsPerBeat = 60 / bpm;
+                    const rng = createSeededRandom(`${currentVideoId || "default"}-${bpm}`);
+                    const durationSec = (player && typeof player.getDuration === "function" && player.getDuration() > 0)
+                    ? player.getDuration()
+                    : 300;
+                    let beatCount = 0;
+
+                    for (let time = 2; time < 300; time += secondsPerBeat) {
+                         beatCount++;
+                         const randomLane = Math.floor(Math.random() * lanes);
+                         const makeHold = beatCount % 4 === 0 && Math.random() < 0.35;
+                         const duration = makeHold ? Math.min(1.4, secondsPerBeat * (1 + Math.floor(Math.random() * 2) * 0.5)) : 0;
+
+                         notes.push({
+                              time: time,
+                              duration: duration,
+                              lane: randomLane,
+                              hit: false,
+                              holding: false,
+                              completed: false,
+                              missed: false,
+                              lastTickTime: 0
+                         });
+
+                         if (makeHold) {
+                              time += secondsPerBeat;
+                         }
+                    }
+               }
+
+               window.addEventListener("keydown", (e) => {
+                    if (e.repeat) return;
+                    const laneIndex = keys.indexOf(e.key.toLowerCase());
+                    if (laneIndex !== -1) {
+                         activeKeys[laneIndex] = true;
+                         checkHit(laneIndex);
+                    }
+               });
+
+               window.addEventListener("keyup", (e) => {
+                    const laneIndex = keys.indexOf(e.key.toLowerCase());
+                    if (laneIndex !== -1) {
+                         activeKeys[laneIndex] = false;
+                    }
+               });
+
+               function spawnPopup(text, color, lane) {
+                    popups.push({
+                         text,
+                         color,
+                         x: lane * laneWidth + laneWidth / 2,
+                         y: hitLineY - 20,
+                         alpha: 1
+                    });
+               }
+
+               function checkHit(lane) {
+                    if (!player || typeof player.getCurrentTime !== "function") return;
+                    const currentTime = player.getCurrentTime();
+                    const targetNote = notes.find(
+                         n => !n.hit && !n.missed && !n.holding && n.lane === lane && Math.abs(n.time - currentTime) < 0.25
+                    );
+
+                    if (targetNote) {
+                         targetNote.hit = true;
+                         combo += 1;
+                         if (combo > maxCombo) maxCombo = combo;
+
+                         if (targetNote.duration > 0) {
+                              targetNote.holding = true;
+                              targetNote.lastTickTime = currentTime;
+                              score += 10;
+                              spawnPopup("HOLD!", "#72efdd", lane);
+                         } else {
+                              const bonus = Math.min(combo, 10) * 2;
+                              score += 10 + bonus;
+                              spawnPopup(`+${10 + bonus}`, "#4ecca3", lane);
+                         }
+                         updateScore();
+                    } else {
+                         combo = 0;
+                         spawnPopup("MISS", "#ff6b6b", lane);
+                         updateScore();
+                    }
+               }
+
+               function updateScore() {
+                    document.getElementById("scoreBoard").innerText =
+                         `Score: ${score} | Combo: ${combo}x | Keys: D - F - J - K`;
+               }
+
+               function gameLoop() {
+                    if (!isPlaying) return;
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    const currentTime = player.getCurrentTime();
+
+                    for (let i = 0; i < lanes; i++) {
+                         if (activeKeys[i]) {
+                              const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+                              grad.addColorStop(0, "rgba(78, 204, 163, 0.04)");
+                              grad.addColorStop(1, "rgba(78, 204, 163, 0.32)");
+                              ctx.fillStyle = grad;
+                              ctx.fillRect(i * laneWidth, 0, laneWidth, canvas.height);
+                         }
+
+                         ctx.strokeStyle = "rgba(255, 255, 255, 0.15)";
+                         ctx.lineWidth = 1;
+                         ctx.beginPath();
+                         ctx.moveTo(i * laneWidth, 0);
+                         ctx.lineTo(i * laneWidth, canvas.height);
+                         ctx.stroke();
+
+                         ctx.fillStyle = activeKeys[i] ? "#4ecca3" : "rgba(255, 255, 255, 0.7)";
+                         ctx.font = "22px 'Indie Flower'";
+                         ctx.textAlign = "center";
+                         ctx.fillText(keys[i].toUpperCase(), i * laneWidth + laneWidth / 2, hitLineY + 45);
+                    }
+
+                    ctx.save();
+                    ctx.shadowColor = "#4ecca3";
+                    ctx.shadowBlur = 12;
+                    ctx.strokeStyle = "#4ecca3";
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.moveTo(0, hitLineY);
+                    ctx.lineTo(canvas.width, hitLineY);
+                    ctx.stroke();
+                    ctx.restore();
+
+                    notes.forEach(note => {
+                         if (note.completed || note.missed) return;
+
+                         const noteEndTime = note.time + (note.duration || 0);
+                         if (note.holding) {
+                              if (!activeKeys[note.lane] && currentTime < noteEndTime - 0.12) {
+                                   note.holding = false;
+                                   note.missed = true;
+                                   combo = 0;
+                                   score = Math.max(0, score - 5);
+                                   spawnPopup("EARLY -5", "#ff4d6d", note.lane);
+                                   updateScore();
+                                   return;
+                              }
+                              if (currentTime - note.lastTickTime >= 0.2) {
+                                   note.lastTickTime = currentTime;
+                                   score += 2;
+                                   updateScore();
+                              }
+                              if (currentTime >= noteEndTime) {
+                                   note.holding = false;
+                                   note.completed = true;
+                                   combo += 1;
+                                   if (combo > maxCombo) maxCombo = combo;
+                                   score += 20;
+                                   spawnPopup("HOLD +20", "#4ecca3", note.lane);
+                                   updateScore();
+                                   return;
+                              }
+                         } else {
+                              if (!note.hit && currentTime - note.time > 0.25) {
+                                   note.missed = true;
+                                   combo = 0;
+                                   score = Math.max(0, score - 5);
+                                   spawnPopup("-5", "#ff4d6d", note.lane);
+                                   updateScore();
+                                   return;
+                              }
+                              if (note.hit) return;
+                         }
+
+                         const bottomY = hitLineY - ((note.time - currentTime) * scrollSpeed);
+                         const topY = hitLineY - ((noteEndTime - currentTime) * scrollSpeed);
+
+                         if (topY < canvas.height && bottomY > -200) {
+                              const tileX = note.lane * laneWidth + 6;
+                              const tileW = laneWidth - 12;
+
+                              if (note.duration > 0) {
+                                   const drawBottom = note.holding ? Math.min(bottomY, hitLineY) : bottomY;
+                                   const drawTop = topY;
+                                   const height = Math.max(24, drawBottom - drawTop);
+
+                                   ctx.save();
+                                   ctx.fillStyle = note.holding ? "rgba(114, 239, 221, 0.35)" : "rgba(255, 255, 255, 0.28)";
+                                   ctx.strokeStyle = note.holding ? "#72efdd" : "#ffffff";
+                                   ctx.lineWidth = 2;
+                                   ctx.beginPath();
+                                   ctx.roundRect(tileX, drawTop, tileW, height, 12);
+                                   ctx.fill();
+                                   ctx.stroke();
+
+                                   if (!note.holding) {
+                                        ctx.fillStyle = "#ffffff";
+                                        ctx.beginPath();
+                                        ctx.roundRect(tileX, drawBottom - 26, tileW, 26, 8);
+                                        ctx.fill();
+                                   }
+                                   ctx.restore();
+                              } else {
+                                   const y = bottomY - 90;
+                                   const tileH = 90;
+
+                                   ctx.fillStyle = "#ffffff";
+                                   ctx.beginPath();
+                                   ctx.roundRect(tileX, y, tileW, tileH, 10);
+                                   ctx.fill();
+
+                                   ctx.fillStyle = "#4ecca3";
+                                   ctx.fillRect(tileX, y + tileH - 8, tileW, 8);
+                              }
+                         }
+                    });
+
+                    for (let i = popups.length - 1; i >= 0; i--) {
+                         const p = popups[i];
+                         ctx.save();
+                         ctx.globalAlpha = p.alpha;
+                         ctx.fillStyle = p.color;
+                         ctx.font = "bold 22px 'Indie Flower'";
+                         ctx.textAlign = "center";
+                         ctx.fillText(p.text, p.x, p.y);
+                         ctx.restore();
+
+                         p.y -= 1.2;
+                         p.alpha -= 0.025;
+                         if (p.alpha <= 0) popups.splice(i, 1);
+                    }
+
+                    requestAnimationFrame(gameLoop);
+               }
+          </script>
+     </body>
+</html>

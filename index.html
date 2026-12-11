@@ -1,0 +1,45 @@
+<!DOCTYPE HTML>
+<html>
+     <html lang="en">
+
+     <head>
+          <title> MUSIC-ER </title>
+          <style>
+               body { 
+                    color: black;
+                    background-image: url("horse.jpg");
+                    background-repeat: no-repeat;
+                    background-position:center;
+                    background-size: cover;
+                    background-attachment: fixed;
+                    text-align: center;
+                    font-size: 34px;
+               }
+               body::before {
+                    z-index: -1;
+                    position: fixed;
+                    background-color: rgba(0,0,0,0.65);
+                    inset: 0;
+                    content: "";
+
+               }
+               #playBtn {
+                    padding: 20px;
+                    height: auto;
+                    width: auto;
+
+               }
+          </style>
+     </head>
+     <body>
+               <h1> MUSICER </h1>
+               <button id = "playBtn"> PLAY </button>
+               <script>
+               const btn = document.getElementById("playBtn");
+               btn.addEventListener("click", function () {
+                    console.log("clicked!");
+                    window.location.href = "mainpage.html";
+               })
+               </script>
+          </body>
+</html>
