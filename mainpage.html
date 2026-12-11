@@ -198,12 +198,14 @@
                          height: "150",
                          width: "260",
                          videoId: "",
+                         playerVars: {
+                              origin: window.location.origin
+                         },
                          events: {
-                              onReady: () => {
+                              onReady: (event) => {
+                                   const iframe = event.target.getIframe();
+                                   if (iframe) iframe.referrerPolicy = "strict-origin-when-cross-origin";
                                    isPlayerReady = true;
-                                   if (pendingVideoId) {
-                                        player.loadVideoById(pendingVideoId);
-                                        pendingVideoId = null;
                                    }
                               },
                               onStateChange: (event) => {
