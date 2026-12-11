@@ -206,6 +206,9 @@
                                    const iframe = event.target.getIframe();
                                    if (iframe) iframe.referrerPolicy = "strict-origin-when-cross-origin";
                                    isPlayerReady = true;
+                                   if (pendingVideoId) {
+                                        player.loadVideoById(pendingVideoId);
+                                        pendingVideoId = null;
                                    }
                               },
                               onStateChange: (event) => {
@@ -217,10 +220,15 @@
                                    } else {
                                         isPlaying = false;
                                    }
+                              },
+                              onError: (e) => {
+                                   if(e.data === 101 || e.data === 150) {
+                                        alert("This youtube video is being blocked. Do another link!");
+                                   }
                               }
                          }
-                    });
-               }
+               });
+          }
 
                function startGame() {
                     const link = document.getElementById("ytLink").value;
@@ -271,7 +279,7 @@
                          : 300;
 
                     const laneFreeAt = [0, 0, 0, 0];
-                    let beatCount = 0;
+                    let cooldownBeats = 0;
 
                     function pickAvailableLanes(startTime, endTime, count) {
                          const available = [0, 1, 2, 3].filter(lane => laneFreeAt[lane] <= startTime + 0.05);
@@ -298,19 +306,25 @@
                               lastTickTime: 0
                          });
                     }
-
                     for (let time = 2; time < durationSec; time += secondsPerBeat) {
-                         beatCount++;
-                         const roll = rng();
+                         if (cooldownBeats >0){
+                              cooldownBeats --;
+                              const single = pickAvailableLanes(time, time, 1);
+                              if (single.length ===1) addNote(time, 0, single[0]);
+                              continue;
 
-                         if (roll < 0.15 && beatCount % 2 === 0) {
+                         }
+                         const roll =rng();
+
+                         if(roll < 0.06) {
                               const holdBeats = 1 + Math.floor(rng() * 2);
                               const duration = Math.min(1.6, secondsPerBeat * holdBeats);
                               const pair = pickAvailableLanes(time, time + duration, 2);
                               for (const lane of pair) {
                                    addNote(time, duration, lane);
+                                   cooldownBeats = 2;
                               }
-                         } else if (roll < 0.40) {
+                         } else if (roll < 0.20) {
                               const holdBeats = 1 + Math.floor(rng() * 3);
                               const duration = Math.min(2.0, secondsPerBeat * holdBeats);
                               const lanesForHold = pickAvailableLanes(time, time + duration, 1);
@@ -318,6 +332,7 @@
                               if (lanesForHold.length === 1) {
                                    const holdLane = lanesForHold[0];
                                    addNote(time, duration, holdLane);
+                                   cooldownBeats = 1;
                                    const extras = 1 + Math.floor(rng() * 2);
                                    for (let e = 1; e <= extras; e++) {
                                         const extraTime = time + secondsPerBeat * e;
@@ -325,22 +340,24 @@
                                              const extraLanes = pickAvailableLanes(extraTime, extraTime, 1);
                                              if (extraLanes.length === 1 && extraLanes[0] !== holdLane) {
                                                   addNote(extraTime, 0, extraLanes[0]);
+                                                  cooldownBeats = 1;
                                              }
                                         }
                                    }
                               }
-                         } else if (roll < 0.62) {
+                         } else if (roll < 0.34) {
                               const pair = pickAvailableLanes(time, time, 2);
                               for (const lane of pair) {
                                    addNote(time, 0, lane);
+                                   cooldownBeats = 1;
                               }
                          } else {
                               const single = pickAvailableLanes(time, time, 1);
                               if (single.length === 1) {
-                                   const makeShortHold = rng() < 0.25;
+                                   const makeShortHold = rng() < 0.12;
                                    const duration = makeShortHold ? Math.min(1.2, secondsPerBeat) : 0;
                                    if (duration > 0) {
-                                        laneFreeAt[single[0]] = time + duration + secondsPerBeat * 0.5;
+                                        laneFreeAt[single[0]] = time + duration + secondsPerBeat * 0.25;
                                    }
                                    addNote(time, duration, single[0]);
                               }
